@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Bookmarks 2643
+on:
+  push:
+    branches: ['ci/2643-*']
+permissions:
+  contents: read
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install eslint src/service-worker.js
+      - name: Build both workers
+        run: |
+          git restore --source=HEAD^ -- src/service-worker.js
+          npm run build > /tmp/baseline.log 2>&1 || { tail -40 /tmp/baseline.log; exit 1; }
+          cp js/bookmarks-service-worker.js /tmp/original.js
+          git restore -- src/service-worker.js
+          npm run build > /tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 1; }
+      - name: Browser Cache Storage
+        run: |
+          cp /tmp/original.js js/original.js
+          npm install --prefix /tmp/probe playwright-core
+          NODE_PATH=/tmp/probe/node_modules node check.cjs
